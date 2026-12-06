@@ -10,6 +10,8 @@ import pandas as pd
 import streamlit as st
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import make_pipeline
 from sklearn.metrics import confusion_matrix
 from sklearn.model_selection import train_test_split
 
@@ -213,7 +215,7 @@ KAGGLE_MAP = {"ph": "ph", "Hardness": "hard", "Solids": "tds", "Chloramines": "c
 
 
 def dev(p, v):
-    """How far a value is outside its safe range, as a fraction of the scale (0 = safe)."""
+    """How far a value is outside its configured range, as a fraction of the scale (0 = safe)."""
     v = np.asarray(v, dtype=float)
     return np.clip(np.maximum(0, np.maximum((p["lo"] - v) / p["s"], (v - p["hi"]) / p["s"])), 0, 3)
 
@@ -252,7 +254,8 @@ def train_synthetic():
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=.2, random_state=7)
     m = LogisticRegression(C=10, max_iter=2000).fit(Xtr, ytr)
     return dict(kind="synthetic", model=m, train=m.score(Xtr, ytr), test=m.score(Xte, yte),
-                cm=confusion_matrix(yte, m.predict(Xte)), imp=np.abs(m.coef_[0]), n=len(df))
+                baseline=np.mean(yte == np.bincount(ytr).argmax()),
+                cm=confusion_matrix(yte, m.predict(Xte), labels=[0, 1]), imp=np.abs(m.coef_[0]), n=len(df))
 
 
 @st.cache_resource
@@ -271,9 +274,7 @@ def train_csv(raw: bytes):
     for col in need:
         df[col] = pd.to_numeric(df[col], errors="coerce")
     df = df.dropna(subset=["Potability"])
-    df[KEYS] = df[KEYS].fillna(df[KEYS].median())
-    df = df.dropna(subset=KEYS)
-    df = df[np.isfinite(df[KEYS]).all(axis=1)]
+    df = df[~np.isinf(df[KEYS]).any(axis=1)].dropna(subset=KEYS, how="all")
     df = df[df["Potability"].isin([0, 1])]
     if len(df) < 10:
         return dict(error="The CSV needs at least 10 usable rows after removing invalid values.")
@@ -288,9 +289,15 @@ def train_csv(raw: bytes):
         )
     except ValueError as exc:
         return dict(error=f"Could not create a train/test split: {exc}")
-    m = RandomForestClassifier(n_estimators=200, max_depth=8, random_state=7).fit(Xtr, ytr)
+    empty = np.isnan(Xtr).all(axis=0)
+    if empty.any():
+        missing = ", ".join(np.asarray(KEYS)[empty])
+        return dict(error=f"No training measurements available for: {missing}.")
+    forest = RandomForestClassifier(n_estimators=200, max_depth=8, random_state=7)
+    m = make_pipeline(SimpleImputer(strategy="median"), forest).fit(Xtr, ytr)
     return dict(kind="csv", model=m, train=m.score(Xtr, ytr), test=m.score(Xte, yte),
-                cm=confusion_matrix(yte, m.predict(Xte)), imp=m.feature_importances_, n=len(df))
+                baseline=np.mean(yte == np.bincount(ytr).argmax()),
+                cm=confusion_matrix(yte, m.predict(Xte), labels=[0, 1]), imp=forest.feature_importances_, n=len(df))
 
 
 def predict(bundle, values):
@@ -302,12 +309,12 @@ def predict(bundle, values):
 # ----------------------------------------------------------------------------
 # 3. Helpers
 # ----------------------------------------------------------------------------
-def status(x):
-    return ("🟢 Safe", "Safe") if x == 0 else ("🟡 Borderline", "Borderline") if x < .2 else ("🔴 Unsafe", "Unsafe")
-
-
 def limit_text(p):
     return "6.5 to 8.5" if p["k"] == "ph" else f"up to {p['hi']}"
+
+
+def mark_custom():
+    st.session_state["preset"] = "Custom"
 
 
 def apply_preset():
@@ -328,7 +335,7 @@ st.session_state.setdefault("log", [])
 with st.sidebar:
     st.title("💧 AquaCheck")
     st.caption("AI water potability predictor\nSDG 6: Clean Water & Sanitation")
-    mode = st.radio("Training data", ["Synthetic (BIS/WHO rules)", "Upload Kaggle CSV"])
+    mode = st.radio("Training data", ["Generated examples", "Upload Kaggle CSV"])
     bundle = train_synthetic()
     if mode.startswith("Upload"):
         up = st.file_uploader("water_potability.csv", type="csv")
@@ -351,18 +358,20 @@ st.markdown("""
   <p>Explore a water-quality screening estimate, practical conservation ideas, and simple household water guidance.</p>
 </section>
 """, unsafe_allow_html=True)
-tabs = st.tabs(["💧  Water Check", "🌿  Save Water", "⚙️  Purifier Guide", "🌧️  Rain Harvest", "🧼  Hygiene", "✨  About AI"])
+water_check, resources, about = st.tabs(["Water Check", "Water Resources", "About AI"])
+with resources:
+    saver, purifier, rain, hygiene = st.tabs(["Save Water", "Purifier Guide", "Rain Harvest", "Hygiene"])
 
 # ----------------------------------------------------------------------------
 # 5. Predict
 # ----------------------------------------------------------------------------
-with tabs[0]:
-    st.selectbox("Quick sample", ["Custom"] + list(PRESETS), key="preset", on_change=apply_preset)
+with water_check:
+    st.selectbox("Quick sample", list(PRESETS) + ["Custom"], key="preset", on_change=apply_preset)
     cols = st.columns(4)
     for i, p in enumerate(PARAMS):
         with cols[i % 4]:
             st.number_input(f"{p['n']} {('(' + p['u'] + ')') if p['u'] else ''}", min_value=p["mn"], max_value=p["mx"],
-                            step=float(p["st"]), key=p["k"], help=f"Safe: {limit_text(p)}")
+                            step=float(p["st"]), key=p["k"], on_change=mark_custom, help=f"Configured range: {limit_text(p)}")
     vals = [float(st.session_state[k]) for k in KEYS]
     x = [float(dev(p, v)) for p, v in zip(PARAMS, vals)]
     prob = predict(bundle, vals)
@@ -370,61 +379,38 @@ with tabs[0]:
     cat = "Excellent" if wqi >= 80 else "Good" if wqi >= 60 else "Poor" if wqi >= 40 else "Very poor"
 
     st.divider()
-    if prob >= .7:
-        st.success("✅ Likely potable (screening estimate; verify with a certified lab)")
-        verdict = "Potable"
-    elif prob >= .4:
-        st.warning("⚠️ Uncertain screening result: treat and verify before drinking")
-        verdict = "Doubtful"
-    else:
-        st.error("❌ Unlikely potable: do not drink without treatment and verification")
-        verdict = "Not potable"
-
-    m1, m2 = st.columns(2)
-    m1.metric("AI confidence (potable)", f"{prob * 100:.0f}%")
-    m1.progress(min(max(prob, 0.0), 1.0))
-    m2.metric("Water Quality Index", f"{wqi}/100", cat)
-    m2.progress(wqi / 100)
-
-    if x[7] > 0 or x[6] > 0:
-        st.info("🦠 Turbidity or organic matter can shelter germs (diarrhoea, typhoid, hepatitis A risk).")
-    elif x[1] > 0 or x[4] > 0:
-        st.info("⚠️ High salts and sulfate can upset the stomach and damage pipes.")
-    elif x[0] > 0:
-        st.info("pH outside the safe range can taste bad and corrode pipes.")
-
+    preset = st.session_state["preset"]
+    sample = "Custom readings" if preset == "Custom" else f"{preset} · Demo preset"
+    model_source = ("Random Forest · Uploaded CSV" if bundle["kind"] == "csv"
+                    else "Logistic Regression · Generated examples")
+    st.subheader(sample)
+    st.caption(f"Model source · {model_source}")
     table = pd.DataFrame({
-        "Parameter": [p["n"] for p in PARAMS],
-        "Value": [f"{v} {p['u']}".strip() for p, v in zip(PARAMS, vals)],
-        "Safe limit": [limit_text(p) for p in PARAMS],
-        "Status": [status(xi)[0] for xi in x],
+        "Measurement": [p["n"] for p in PARAMS],
+        "Value": vals,
+        "Unit": [p["u"] or "unitless" for p in PARAMS],
+        "Configured range": [limit_text(p) for p in PARAMS],
+        "Status": ["Within range" if xi == 0 else "Outside range" for xi in x],
     })
-    left, right = st.columns([3, 2])
-    left.dataframe(table, hide_index=True)
-    ratio = pd.Series({p["n"]: min(v / p["hi"] * 100, 300) for p, v in zip(PARAMS, vals) if p["k"] != "ph"})
-    right.caption("Value as % of safe limit (100 = limit)")
-    right.bar_chart(ratio)
+    st.write(f"**{sum(xi > 0 for xi in x)} of {len(x)} readings outside the configured ranges**")
+    st.dataframe(table, hide_index=True, use_container_width=True)
 
-    st.subheader("Suggested treatment")
-    tips = []
-    for p, v, xi in zip(PARAMS, vals, x):
-        if xi > 0:
-            key = ("ph_lo" if v < p["lo"] else "ph_hi") if p["k"] == "ph" else p["k"]
-            tips.append(f"**{p['n']}:** {TREAT[key]}")
-    if tips:
-        tips.append("**General:** boil for 1 minute or use a UV purifier, then confirm with a lab test.")
-        st.markdown("\n".join(f"- {t}" for t in tips))
-    else:
-        st.write("No treatment needed 🎉 Store water in a clean, covered container.")
+    verdict = "High" if prob >= .7 else "Intermediate" if prob >= .4 else "Low"
+    m1, m2 = st.columns(2)
+    m1.metric("Model score for the potable class", f"{prob:.0%}")
+    m2.metric("AquaCheck index", f"{wqi}/100")
+    st.caption("The model score estimates the dataset label. The AquaCheck index summarizes "
+               "weighted deviations from the configured ranges. Confirm drinking-water quality with a certified lab.")
 
-    report = "AquaCheck screening report (not a safety certification)\n" + "\n".join(
-        f"{p['n']}: {v} {p['u']} [{status(xi)[1]}]" for p, v, xi in zip(PARAMS, vals, x)
-    ) + f"\nVerdict: {verdict} ({prob * 100:.0f}% potable)\nWQI: {wqi}/100 ({cat})"
+    report = (f"AquaCheck screening report\nSample: {sample}\nModel: {model_source}\n"
+              + table.to_string(index=False)
+              + f"\nModel score for the potable class: {prob:.0%} ({verdict})\nAquaCheck index: {wqi}/100"
+              + "\nEducational screening only. Confirm drinking-water quality with a certified lab.")
 
     b1, b2, _ = st.columns([1, 1, 3])
     if b1.button("＋ Save to log"):
-        st.session_state["log"].append({"Time": datetime.now().strftime("%H:%M:%S"), "Verdict": verdict,
-                                        "Potable %": round(prob * 100), "WQI": wqi,
+        st.session_state["log"].append({"Time": datetime.now().strftime("%H:%M:%S"), "Sample": sample, "Model": model_source,
+                                        "Potable class score (%)": round(prob * 100), "AquaCheck index": wqi,
                                         **{p["n"]: v for p, v in zip(PARAMS, vals)}})
     b2.download_button("📋 Download report", report, file_name="aquacheck_report.txt")
 
@@ -437,7 +423,7 @@ with tabs[0]:
 # ----------------------------------------------------------------------------
 # 6. Water saver (SDG 6.4)
 # ----------------------------------------------------------------------------
-with tabs[1]:
+with saver:
     st.subheader("Daily water-use calculator")
     c = st.columns(3)
     n = int(c[0].number_input("People in home", 1, 50, 4))
@@ -464,9 +450,9 @@ with tabs[1]:
 # ----------------------------------------------------------------------------
 # 7. Purifier advisor
 # ----------------------------------------------------------------------------
-with tabs[2]:
+with purifier:
     st.subheader("Purifier advisor")
-    st.caption("Uses the values from the Predict tab.")
+    st.caption("Uses the values from Water Check.")
     src = st.selectbox("Water source", ["Municipal / tap", "Borewell / handpump", "Tanker / storage tank",
                                         "River / pond / open well"])
     g = dict(zip(KEYS, vals))
@@ -499,7 +485,7 @@ with tabs[2]:
 # ----------------------------------------------------------------------------
 # 8. Rainwater harvesting
 # ----------------------------------------------------------------------------
-with tabs[3]:
+with rain:
     st.subheader("Rainwater harvesting calculator")
     st.caption("Use your city's annual rainfall.")
     c = st.columns(4)
@@ -523,7 +509,7 @@ with tabs[3]:
 # ----------------------------------------------------------------------------
 # 9. Sanitation check (SDG 6.2)
 # ----------------------------------------------------------------------------
-with tabs[4]:
+with hygiene:
     st.subheader("Home sanitation and hygiene check")
     HC = [("Safe toilet (sewer or septic) at home", "Use a safe toilet. Open defecation pollutes water sources."),
           ("Hands washed with soap after toilet and before meals", "Wash hands with soap. It greatly reduces diarrhoea."),
@@ -549,20 +535,24 @@ with tabs[4]:
 # ----------------------------------------------------------------------------
 # 10. About the AI
 # ----------------------------------------------------------------------------
-with tabs[5]:
+with about:
     st.subheader("How the AI works")
     if bundle["kind"] == "synthetic":
         st.markdown(f"""
-1. **Data:** {bundle['n']} synthetic water samples made from BIS (IS 10500) and WHO limits, with 4% label noise.
-2. **Features:** for each of 8 parameters, how far the value is outside its safe range.
+1. **Data:** {bundle['n']} synthetic water samples made from the configured measurement ranges, with 4% label noise.
+2. **Features:** for each of 8 parameters, how far the value is outside its configured range.
 3. **Model:** Logistic Regression (scikit-learn), 80% train / 20% test.
-4. **Output:** probability of potable water, WQI score and treatment advice.
+4. **Output:** potable-class model score and the AquaCheck index.
 """)
     else:
         st.markdown(f"Model: **Random Forest** trained on your CSV ({bundle['n']} rows), 80% train / 20% test.")
     a, b = st.columns(2)
     a.metric("Training accuracy", f"{bundle['train'] * 100:.1f}%")
     b.metric("Test accuracy", f"{bundle['test'] * 100:.1f}%")
+    cm = bundle["cm"]
+    st.write(f"Holdout: **{cm.sum()} samples** · Training-majority baseline on holdout: "
+             f"**{bundle['baseline']:.1%}** · Labeled non-potable, predicted potable: "
+             f"**{cm[0, 1]} of {cm[0].sum()}**")
     st.write("**Confusion matrix (test set)**")
     st.dataframe(pd.DataFrame(bundle["cm"], index=["Actual: not potable", "Actual: potable"],
                               columns=["Pred: not potable", "Pred: potable"]))
@@ -571,6 +561,5 @@ with tabs[5]:
     st.markdown("""
 **SDG 6 targets:** 6.1 safe drinking water, 6.2 sanitation and hygiene, 6.3 water quality, 6.4 water-use efficiency.
 
-Note: the Kaggle dataset is noisy, so expect only about 60 to 70% accuracy on it. The synthetic model scores higher
-because its labels follow clear rules.
+Scores describe the active dataset. Generated examples follow the app’s labeling rules.
 """)
