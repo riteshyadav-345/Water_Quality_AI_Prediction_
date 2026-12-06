@@ -18,161 +18,49 @@ from sklearn.model_selection import train_test_split
 st.set_page_config(page_title="AquaCheck - SDG 6", page_icon="💧", layout="wide")
 appearance = st.sidebar.radio("Appearance", ["Light", "Dark"], horizontal=True, key="appearance")
 
+dark = appearance == "Dark"
+palette = (
+    "--paper:#102427;--panel:#183034;--rail:#142b2e;--ink:#edf6f2;"
+    "--muted:#b3c9c3;--rule:#3c5958;--accent:#91dfcb;--selected:#244940;"
+    if dark else
+    "--paper:#f4f6f1;--panel:#ffffff;--rail:#e8eee8;--ink:#183833;"
+    "--muted:#4e6860;--rule:#cbd8ce;--accent:#12634f;--selected:#dcece1;"
+)
+st.markdown("<style>:root{" + palette + "}</style>", unsafe_allow_html=True)
 st.markdown("""
 <style>
-:root {
-  color-scheme: light;
-  --text-color: #17384d;
-  --text-secondary: #4f6b7b;
-}
-.stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-  background-color: #f5fafb !important;
-  color: var(--text-color) !important;
-}
-.stApp, .stApp p, .stApp li, .stApp label, .stApp small,
-.stApp [data-testid="stMarkdownContainer"],
-.stApp [data-testid="stWidgetLabel"],
-.stApp [data-testid="stCaptionContainer"],
-.stApp [data-testid="stRadio"] label,
-.stApp [data-testid="stCheckbox"] label,
-.stApp [data-testid="stSelectbox"] label,
-.stApp [data-testid="stNumberInput"] label,
-.stApp [data-testid="stFileUploader"] label {
-  color: var(--text-color) !important;
-}
-.stApp [data-testid="stCaptionContainer"] { color: var(--text-secondary) !important; }
-.stApp input, .stApp textarea, .stApp [data-baseweb="select"] *,
-.stApp [data-baseweb="input"] *, .stApp [data-baseweb="textarea"] * {
-  color: #17384d !important;
-  -webkit-text-fill-color: #17384d !important;
-}
-.stApp [data-testid="stSidebar"] *,
-.stApp [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] * {
-  color: #17384d;
-}
-.stApp [data-testid="stSidebar"] [data-testid="stCaptionContainer"] * { color: #4f6b7b !important; }
-.stApp [data-testid="stAlert"] p, .stApp [data-testid="stAlert"] li { color: #17384d !important; }
-.stApp .stTabs [data-baseweb="tab"] { color: #36566a !important; }
-.stApp .stTabs [data-baseweb="tab"][aria-selected="true"] { color: #ffffff !important; }
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
-:root {
-  --aqua-ink: #102f46;
-  --aqua-muted: #5f7f91;
-  --aqua-blue: #087eaa;
-  --aqua-teal: #11a89b;
-  --aqua-pale: #e8f7f8;
-}
-.stApp {
-  background: radial-gradient(ellipse at 8% 0%, rgba(146, 224, 226, .24), transparent 34%),
-              linear-gradient(180deg, #f4fbfc 0%, #f8fbfd 45%, #f3f8fa 100%);
-  color: var(--aqua-ink);
-  font-family: 'DM Sans', sans-serif;
-}
-h1, h2, h3 { color: var(--aqua-ink); font-family: 'Manrope', sans-serif; letter-spacing: -.025em; }
-[data-testid="stSidebar"] {
-  background: linear-gradient(180deg, #e7f6f7 0%, #f1fafb 65%, #f8fbfc 100%);
-  border-right: 1px solid #d5e9ed;
-}
-[data-testid="stSidebar"] h1 { color: #075b78; }
-[data-testid="stSidebar"] [data-testid="stMetric"] {
-  background: white; border: 1px solid #d5e9ed; border-radius: 14px; padding: 14px 16px;
-  box-shadow: 0 4px 14px rgba(16, 68, 91, .05);
-}
-.aqua-hero {
-  position: relative; overflow: hidden; margin: 8px 0 22px; padding: 27px 32px;
-  border-radius: 22px; color: white;
-  background: linear-gradient(115deg, #075b78 0%, #087eaa 52%, #11a89b 100%);
-  box-shadow: 0 14px 34px rgba(5, 93, 123, .18);
-}
-.aqua-hero:after {
-  content: ''; position: absolute; width: 230px; height: 230px; border-radius: 50%;
-  right: 7%; top: -145px; border: 1px solid rgba(255,255,255,.2);
-  box-shadow: 0 0 0 24px rgba(255,255,255,.045), 0 0 0 50px rgba(255,255,255,.035);
-}
-.aqua-hero h1 { margin: 0 0 7px; color: white; font-size: clamp(1.65rem, 3vw, 2.3rem); }
-.aqua-hero p { margin: 0; max-width: 720px; color: rgba(255,255,255,.83); font-size: 1rem; }
-.aqua-kicker { margin-bottom: 8px; color: #b9f5eb; font-size: .75rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-.stTabs [data-baseweb="tab-list"] {
-  gap: 9px; padding: 8px; border: 1px solid #dcebed; border-radius: 17px;
-  background: rgba(255,255,255,.82); box-shadow: 0 5px 18px rgba(16,68,91,.055);
-}
-.stTabs [data-baseweb="tab"] {
-  height: 43px; padding: 0 17px; border-radius: 11px; border: 1px solid transparent;
-  color: #537487; background: transparent; font-weight: 600; transition: all .18s ease;
-}
-.stTabs [data-baseweb="tab"]:hover { color: #075b78; background: #edf8f8; }
-.stTabs [aria-selected="true"] {
-  color: white !important; background: linear-gradient(110deg, #087eaa, #11a89b) !important;
-  box-shadow: 0 5px 13px rgba(8,126,170,.2);
-}
-.stTabs [data-baseweb="tab-highlight"] { display: none; }
-[data-testid="stMetric"] {
-  border: 1px solid #dcebed; border-radius: 15px; padding: 15px 17px;
-  background: rgba(255,255,255,.9); box-shadow: 0 4px 15px rgba(16,68,91,.045);
-}
-[data-testid="stMetricLabel"] { color: var(--aqua-muted); font-weight: 600; }
-[data-testid="stMetricValue"] { color: #075b78; font-family: 'Manrope', sans-serif; }
-.stButton > button, .stDownloadButton > button {
-  border: 1px solid #b8dfe2; border-radius: 11px; color: #075b78; background: white;
-  font-weight: 700; transition: all .18s ease;
-}
-.stButton > button:hover, .stDownloadButton > button:hover {
-  border-color: #0e9c9c; color: #075b78; background: #e9f8f7; transform: translateY(-1px);
-}
-[data-testid="stDataFrame"], [data-testid="stTable"] { border: 1px solid #dcebed; border-radius: 13px; overflow: hidden; }
-[data-testid="stExpander"] { border: 1px solid #dcebed; border-radius: 13px; background: rgba(255,255,255,.76); }
-div[data-baseweb="select"] > div, [data-testid="stNumberInput"] input {
-  border-radius: 10px; border-color: #cfe2e7; background: rgba(255,255,255,.92);
-}
-@media (max-width: 700px) {
-  .aqua-hero { padding: 22px; border-radius: 17px; }
-  .stTabs [data-baseweb="tab-list"] { overflow-x: auto; }
-  .stTabs [data-baseweb="tab"] { padding: 0 12px; white-space: nowrap; }
-}
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {background:var(--paper);color:var(--ink)}
+[data-testid="stSidebar"] {background:var(--rail);border-right:1px solid var(--rule)}
+.stApp :is(h1,h2,h3,label,p,li,small) {color:var(--ink)}
+.stApp [data-testid="stCaptionContainer"] p {color:var(--muted)}
+.block-container {max-width:82rem;padding-top:3.5rem}
+.aqua-hero {position:relative;isolation:isolate;overflow:hidden;padding:clamp(22px,4vw,48px);
+  border-radius:14px;background:#123e37;border-left:6px solid #57b99d;margin-bottom:18px}
+.aqua-hero:after {content:'';position:absolute;inset:0 0 0 45%;z-index:-1;opacity:.5;
+  background:repeating-radial-gradient(ellipse at 105% 140%,transparent 0 17px,#508478 18px 19px,transparent 20px 29px);
+  mask-image:linear-gradient(to right,transparent,#000 50%)}
+.stApp .aqua-hero h1 {color:#f6faf2;font:600 clamp(2.1rem,5vw,3.8rem)/1.08 Georgia,serif;letter-spacing:-.04em;margin:0;padding:0}
+.stApp .aqua-hero p {color:#d8ece1;max-width:38rem;margin:12px 0 0;font-size:1rem}
+.stTabs [data-baseweb="tab-list"] {gap:.3rem;background:var(--panel);border:1px solid var(--rule);
+  border-radius:10px;padding:4px;overflow-x:auto}
+.stTabs [data-baseweb="tab"] {padding:0 .9rem;border-radius:6px;color:var(--muted);height:39px;white-space:nowrap}
+.stTabs [data-baseweb="tab"][aria-selected="true"] {background:var(--selected);color:var(--accent)}
+.stTabs [data-baseweb="tab"] p {color:inherit;font-weight:600}
+.stTabs [data-baseweb="tab-highlight"],.stTabs [data-baseweb="tab-border"] {display:none}
+[data-testid="stMetric"] {padding:14px 18px;background:var(--panel);border:1px solid var(--rule);
+  border-left:3px solid var(--accent);border-radius:8px;color:var(--ink)}
+[data-testid="stMetricValue"] {color:var(--accent);font-variant-numeric:tabular-nums}
+.stApp :is([data-baseweb="input"],[data-baseweb="select"] > div,[data-testid="stExpander"]) {
+  background:var(--panel);color:var(--ink);border-color:var(--rule)}
+.stApp :is(input,[data-baseweb="input"] > div) {background:var(--panel);color:var(--ink)}
+.stApp :is([data-testid="stBaseButton-secondary"],[data-testid="stDownloadButton"] button) {
+  background:var(--panel);color:var(--accent);border-color:var(--rule)}
+.stApp :is([data-testid="stBaseButton-secondary"],[data-testid="stDownloadButton"] button):hover {border-color:var(--accent)}
+.stApp button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:700px){.block-container{padding:3.5rem 1rem 2rem}.aqua-hero{padding:22px 18px}
+.stTabs [data-baseweb="tab"]{padding:0 .65rem}.aqua-hero:after{inset-inline-start:65%}}
 </style>
 """, unsafe_allow_html=True)
-
-if appearance == "Dark":
-    st.markdown("""
-    <style>
-    :root { color-scheme: dark; --aqua-ink: #e5f2f7; --aqua-muted: #a9c2ce; --text-color: #e5f2f7; --text-secondary: #a9c2ce; }
-    .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-      background: radial-gradient(ellipse at 8% 0%, rgba(14,103,128,.2), transparent 35%), #0b1721 !important;
-      color: #e5f2f7 !important;
-    }
-    .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp li, .stApp label,
-    .stApp small, .stApp [data-testid="stMarkdownContainer"],
-    .stApp [data-testid="stWidgetLabel"], .stApp [data-testid="stCaptionContainer"],
-    .stApp [data-testid="stRadio"] label, .stApp [data-testid="stCheckbox"] label,
-    .stApp [data-testid="stSelectbox"] label, .stApp [data-testid="stNumberInput"] label,
-    .stApp [data-testid="stFileUploader"] label { color: #e5f2f7 !important; }
-    .stApp [data-testid="stCaptionContainer"] { color: #a9c2ce !important; }
-    [data-testid="stSidebar"] { background: linear-gradient(180deg,#102534,#0d1d29 70%,#0b1721) !important; border-color: #254454 !important; }
-    [data-testid="stSidebar"] *, [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] * { color: #e5f2f7 !important; }
-    .stApp input, .stApp textarea, .stApp [data-baseweb="select"] *, .stApp [data-baseweb="input"] *,
-    .stApp [data-baseweb="textarea"] * { color: #e5f2f7 !important; -webkit-text-fill-color: #e5f2f7 !important; }
-    .stApp div[data-baseweb="select"] > div, .stApp [data-testid="stNumberInput"] input,
-    .stApp [data-baseweb="input"] > div { background: #142633 !important; border-color: #345261 !important; }
-    [data-testid="stMetric"], [data-testid="stSidebar"] [data-testid="stMetric"] {
-      background: #132633 !important; border-color: #294654 !important; box-shadow: 0 5px 18px rgba(0,0,0,.16) !important;
-    }
-    [data-testid="stMetricLabel"] { color: #a9c2ce !important; }
-    [data-testid="stMetricValue"] { color: #8fe1d9 !important; }
-    .stTabs [data-baseweb="tab-list"] { background: #122430 !important; border-color: #294654 !important; }
-    .stTabs [data-baseweb="tab"] { color: #c1d5de !important; }
-    .stTabs [data-baseweb="tab"]:hover { background: #203b49 !important; color: #ffffff !important; }
-    .stTabs [data-baseweb="tab"][aria-selected="true"] { color: #ffffff !important; }
-    .stButton > button, .stDownloadButton > button {
-      background: #142b39 !important; border-color: #3a6574 !important; color: #e5f2f7 !important;
-    }
-    .stButton > button:hover, .stDownloadButton > button:hover { background: #1d3d4b !important; color: #ffffff !important; }
-    [data-testid="stExpander"] { background: #122430 !important; border-color: #294654 !important; }
-    [data-testid="stDataFrame"], [data-testid="stTable"] { border-color: #294654 !important; }
-    [data-testid="stAlert"] { background: #162a37 !important; border: 1px solid #345261 !important; }
-    [data-testid="stAlert"] p, [data-testid="stAlert"] li { color: #e5f2f7 !important; }
-    [data-testid="stProgressBar"] div[role="progressbar"] { background: #203947 !important; }
-    </style>
-    """, unsafe_allow_html=True)
 
 # ----------------------------------------------------------------------------
 # 1. Parameters: safe range (lo, hi), scale s, weight w for the WQI, default d
@@ -353,9 +241,8 @@ with st.sidebar:
 
 st.markdown("""
 <section class="aqua-hero">
-  <div class="aqua-kicker">AquaCheck · Clean water, clearer choices</div>
-  <h1>Water quality &amp; home water toolkit</h1>
-  <p>Explore a water-quality screening estimate, practical conservation ideas, and simple household water guidance.</p>
+  <h1>Water quality screening</h1>
+  <p>Inspect a sample’s measurements, compare ranges, and download its report.</p>
 </section>
 """, unsafe_allow_html=True)
 water_check, resources, about = st.tabs(["Water Check", "Water Resources", "About AI"])
@@ -366,12 +253,13 @@ with resources:
 # 5. Predict
 # ----------------------------------------------------------------------------
 with water_check:
-    st.selectbox("Quick sample", list(PRESETS) + ["Custom"], key="preset", on_change=apply_preset)
-    cols = st.columns(4)
-    for i, p in enumerate(PARAMS):
-        with cols[i % 4]:
-            st.number_input(f"{p['n']} {('(' + p['u'] + ')') if p['u'] else ''}", min_value=p["mn"], max_value=p["mx"],
-                            step=float(p["st"]), key=p["k"], on_change=mark_custom, help=f"Configured range: {limit_text(p)}")
+    st.selectbox("Sample", list(PRESETS) + ["Custom"], key="preset", on_change=apply_preset)
+    with st.expander("Edit measurements", expanded=st.session_state["preset"] == "Custom"):
+        cols = st.columns(4)
+        for i, p in enumerate(PARAMS):
+            with cols[i % 4]:
+                st.number_input(f"{p['n']} {('(' + p['u'] + ')') if p['u'] else ''}", min_value=p["mn"], max_value=p["mx"],
+                                step=float(p["st"]), key=p["k"], on_change=mark_custom, help=f"Configured range: {limit_text(p)}")
     vals = [float(st.session_state[k]) for k in KEYS]
     x = [float(dev(p, v)) for p, v in zip(PARAMS, vals)]
     prob = predict(bundle, vals)

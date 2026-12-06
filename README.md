@@ -40,7 +40,7 @@ These results cannot detect pathogens or contaminants that are not measured by t
 
 ## Walk through a Borewell sample
 
-Open **Water Check**, choose **Borewell** under **Quick sample**, and keep **Generated examples** as the training source. These eight preset readings are illustrative. They have no collection date or field location.
+Open **Water Check**, choose **Borewell** under **Sample**, and keep **Generated examples** as the training source. These eight preset readings are illustrative. They have no collection date or field location.
 
 | Measurement | Demo reading | Configured range |
 | --- | ---: | ---: |
